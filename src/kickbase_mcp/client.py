@@ -100,7 +100,7 @@ class KickbaseClient:
         if self._token_exp is None:
             return True
         # refresh one day early like the reference client
-        return self._token_exp > datetime.now(UTC) - timedelta(days=1)
+        return self._token_exp > datetime.now(UTC) + timedelta(days=1)
 
     def _request(
         self, method: str, path: str, *, retry: bool = True, **kwargs: Any
@@ -185,8 +185,7 @@ class KickbaseClient:
     # ------------------------------------------------------------ leagues/me
 
     def list_leagues(self) -> list[dict[str, Any]]:
-        j = self.get("/v4/leagues/selection")
-        return j.get("it", []) if isinstance(j, dict) else []
+        return self.get("/v4/leagues/selection").get("it", [])
 
     def league_me(self, league_id: str) -> dict[str, Any]:
         return self.get(f"/v4/leagues/{league_id}/me")
@@ -219,9 +218,6 @@ class KickbaseClient:
             f"/v4/leagues/{league_id}/lineup",
             {"type": formation, "players": player_ids},
         )
-
-    def my_eleven(self, league_id: str) -> dict[str, Any]:
-        return self.get(f"/v4/leagues/{league_id}/teamcenter/myeleven")
 
     def activity_feed(
         self, league_id: str, start: int = 0, max_items: int = 20
@@ -354,16 +350,6 @@ class KickbaseClient:
 
     def competition_table(self, competition_id: str) -> dict[str, Any]:
         return self.get(f"/v4/competitions/{competition_id}/table")
-
-    def competition_player_performance(
-        self, competition_id: str, player_id: str
-    ) -> dict[str, Any]:
-        return self.get(
-            f"/v4/competitions/{competition_id}/players/{player_id}/performance"
-        )
-
-    def match_details(self, match_id: str) -> dict[str, Any]:
-        return self.get(f"/v4/matches/{match_id}/details")
 
     # ----------------------------------------------------------------- bonus
 
