@@ -46,6 +46,10 @@ repo `../kickbase-agent` — not here.
   badge, `t:32` = auto-sold matchday MVP (`trp` = market value, `rsn:1`).
 - **Admin settings endpoint is admin-only** — league rules must be inferred
   from overview flags + observed feed behavior.
+- **Cloudflare rate-limits bursts** (error 1015 → HTTP 429) — a full archive
+  pull (~400 calls) trips it without pacing. `KickbaseClient` paces requests
+  (0.2s floor) and retries 429 up to 4× honoring `Retry-After`, else
+  5/10/15/20s backoff.
 - **Trades are real.** `place_offer`, `accept_offer`,
   `list_player_for_sale`, `remove_player_from_market`,
   `sell_player_to_kickbase`, `set_lineup` mutate the user's actual team —

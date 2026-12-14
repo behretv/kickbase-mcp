@@ -6,6 +6,7 @@ sent as the ``kkstrauth`` cookie on subsequent requests.
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -13,6 +14,8 @@ import httpx
 
 BASE_URL = "https://api.kickbase.com"
 AUTH_COOKIE = "kkstrauth"
+MIN_REQUEST_INTERVAL = 0.2  # Cloudflare 1015 rate-limits bursts
+RATE_LIMIT_RETRIES = 4
 
 POSITIONS = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
 STATUSES = {
@@ -59,6 +62,7 @@ class KickbaseClient:
             headers={"Accept": "application/json", "Content-Type": "application/json"},
         )
         self._league_cache: dict[str, str] = {}  # league_id -> competition_id
+        self._last_request = 0.0
 
     def close(self) -> None:
         self._http.close()
@@ -70,7 +74,8 @@ class KickbaseClient:
         return self._user
 
     def login(self) -> dict[str, Any]:
-        r = self._http.post(
+        r = self._send(
+            "POST",
             "/v4/user/login",
             json={"em": self._email, "loy": False, "pass": self._password, "rep": {}},
         )
@@ -102,9 +107,7 @@ class KickbaseClient:
     ) -> Any:
         if not self._token_valid():
             self.login()
-        r = self._http.request(
-            method, path, cookies={AUTH_COOKIE: self._token or ""}, **kwargs
-        )
+        r = self._send(method, path, **kwargs)
         if r.status_code == 401 and retry:
             self.login()
             return self._request(method, path, retry=False, **kwargs)
@@ -117,6 +120,24 @@ class KickbaseClient:
         if r.status_code == 201 or not r.content:
             return {}
         return r.json()
+
+    def _send(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        for attempt in range(RATE_LIMIT_RETRIES + 1):
+            wait = MIN_REQUEST_INTERVAL - (time.monotonic() - self._last_request)
+            if wait > 0:
+                time.sleep(wait)
+            r = self._http.request(
+                method, path, cookies={AUTH_COOKIE: self._token or ""}, **kwargs
+            )
+            self._last_request = time.monotonic()
+            if r.status_code != 429:
+                return r
+            try:
+                delay = float(r.headers.get("Retry-After") or "")
+            except ValueError:
+                delay = 5 * (attempt + 1)
+            time.sleep(min(delay, 90))
+        return r
 
     def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         return self._request("GET", path, params=params)
